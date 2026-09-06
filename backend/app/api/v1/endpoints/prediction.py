@@ -6,12 +6,19 @@ from app.services.prediction_service import (
     get_threats_data,
     get_user_aggregations
 )
+
 from app.schemas.prediction import (
     PredictionResponse,
     SummaryResponse,
     ThreatsResponse,
-    UsersResponse
+    UsersResponse,
+    ExplanationResponse
 )
+
+from app.services.explanation_service import (
+    get_user_day_explanation
+)
+
 
 router = APIRouter(
     prefix="/prediction",
@@ -29,10 +36,11 @@ def get_predictions(
 ):
     try:
         df = get_cached_predictions()
+
         threats = int((df["prediction"] == 1).sum())
         benign = int((df["prediction"] == 0).sum())
 
-        sliced = df.iloc[offset : offset + limit] if limit > 0 else df
+        sliced = df.iloc[offset:offset + limit]
 
         return {
             "total_records": len(df),
@@ -40,12 +48,18 @@ def get_predictions(
             "benign_records": benign,
             "results": sliced.to_dict(orient="records")
         }
+
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prediction error: {str(e)}"
+        )
 
 
 @router.get(
@@ -53,15 +67,23 @@ def get_predictions(
     response_model=SummaryResponse
 )
 def get_summary():
+
     try:
         df = get_cached_predictions()
+
         return get_summary_stats(df)
+
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Summary calculation error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Summary calculation error: {str(e)}"
+        )
 
 
 @router.get(
@@ -72,15 +94,27 @@ def get_threats(
     limit: int = Query(100, ge=1, le=10000),
     offset: int = Query(0, ge=0)
 ):
+
     try:
         df = get_cached_predictions()
-        return get_threats_data(df, limit=limit, offset=offset)
+
+        return get_threats_data(
+            df,
+            limit=limit,
+            offset=offset
+        )
+
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Threats calculation error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Threats calculation error: {str(e)}"
+        )
 
 
 @router.get(
@@ -91,12 +125,61 @@ def get_users(
     limit: int = Query(100, ge=1, le=10000),
     offset: int = Query(0, ge=0)
 ):
+
     try:
         df = get_cached_predictions()
-        return get_user_aggregations(df, limit=limit, offset=offset)
+
+        return get_user_aggregations(
+            df,
+            limit=limit,
+            offset=offset
+        )
+
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"User aggregation error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"User aggregation error: {str(e)}"
+        )
+
+
+# =========================================================
+# SHAP EXPLANATION ENDPOINT
+# =========================================================
+
+@router.get(
+    "/{user}/{date}/explanation",
+    response_model=ExplanationResponse
+)
+def get_explanation(
+    user: str,
+    date: str
+):
+
+    try:
+
+        explanation = get_user_day_explanation(
+            user=user,
+            date=date
+        )
+
+        return explanation
+
+    except ValueError as e:
+
+        raise HTTPException(
+            status_code=404,
+            detail=str(e)
+        )
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Explanation generation failed: {str(e)}"
+        )

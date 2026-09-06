@@ -51,3 +51,19 @@ class UsersResponse(BaseModel):
     low_risk_users: int
     returned_users: int
     results: List[UserSummary]
+
+class FeatureImpact(BaseModel):
+    feature: str
+    shap_value: float
+    impact: str  # "increases_risk", "decreases_risk", or "no_impact"
+
+
+class ExplanationResponse(BaseModel):
+    user: str
+    date: str
+    risk_probability: float
+    risk_score: float
+    prediction: int
+    status: str
+    top_features: List[FeatureImpact]
+
