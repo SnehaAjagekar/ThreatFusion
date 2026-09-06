@@ -15,6 +15,7 @@ dist/
 
 # Data
 data/raw/
+insider-threat-data/
 
 # IDE
 .vscode/
