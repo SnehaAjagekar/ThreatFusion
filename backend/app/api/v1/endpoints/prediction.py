@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from app.services.prediction_service import (
@@ -31,11 +32,15 @@ router = APIRouter(
     response_model=PredictionResponse
 )
 def get_predictions(
+    user: Optional[str] = Query(None, description="Optional user ID to filter predictions"),
     limit: int = Query(100, ge=1, le=10000),
     offset: int = Query(0, ge=0)
 ):
     try:
         df = get_cached_predictions()
+
+        if user:
+            df = df[df["user"] == user]
 
         threats = int((df["prediction"] == 1).sum())
         benign = int((df["prediction"] == 0).sum())

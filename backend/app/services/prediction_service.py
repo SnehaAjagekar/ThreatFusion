@@ -89,9 +89,10 @@ def get_summary_stats(df: pd.DataFrame) -> dict:
     total_threats = int((df["prediction"] == 1).sum())
     total_benign = int((df["prediction"] == 0).sum())
     threat_percentage = round((total_threats / total_user_days) * 100, 2)
-    avg_risk_score = round(float(df["risk_score"].mean()), 2)
-    max_risk_score = round(float(df["risk_score"].max()), 2)
-    high_risk_count = int((df["risk_score"] >= 50.0).sum())
+    score_col = "risk_probability" if "risk_probability" in df.columns else "risk_score"
+    avg_risk_score = round(float(df[score_col].mean()), 4)
+    max_risk_score = round(float(df[score_col].max()), 4)
+    high_risk_count = int(((df["risk_probability"] >= 0.50) if "risk_probability" in df.columns else (df["risk_score"] >= 50.0)).sum())
 
     return {
         "total_user_days": total_user_days,
@@ -106,7 +107,8 @@ def get_summary_stats(df: pd.DataFrame) -> dict:
 
 def get_threats_data(df: pd.DataFrame, limit: int = 100, offset: int = 0) -> dict:
     """Extract threat records sorted by highest risk score first."""
-    threats_df = df[df["prediction"] == 1].sort_values(by="risk_score", ascending=False)
+    sort_col = "risk_probability" if "risk_probability" in df.columns else "risk_score"
+    threats_df = df[df["prediction"] == 1].sort_values(by=sort_col, ascending=False)
     total_threats = len(threats_df)
 
     sliced = threats_df.iloc[offset : offset + limit] if limit > 0 else threats_df
@@ -121,6 +123,7 @@ def get_threats_data(df: pd.DataFrame, limit: int = 100, offset: int = 0) -> dic
 def get_user_aggregations(df: pd.DataFrame, limit: int = 100, offset: int = 0) -> dict:
     """Aggregate predictions per user with risk classification."""
     user_groups = df.groupby("user")
+    score_col = "risk_probability" if "risk_probability" in df.columns else "risk_score"
 
     user_summary_list = []
     high_risk_cnt = 0
@@ -128,15 +131,19 @@ def get_user_aggregations(df: pd.DataFrame, limit: int = 100, offset: int = 0) -
     low_risk_cnt = 0
 
     for user_id, group in user_groups:
-        max_score = round(float(group["risk_score"].max()), 2)
-        avg_score = round(float(group["risk_score"].mean()), 2)
+        max_score = round(float(group[score_col].max()), 4)
+        avg_score = round(float(group[score_col].mean()), 4)
         threat_days = int((group["prediction"] == 1).sum())
         total_days = len(group)
 
-        if max_score >= 50.0 or threat_days >= 1:
+        # High risk if max score >= 0.5 (50%) or has threat days
+        is_high = (max_score >= 0.50) if score_col == "risk_probability" else (max_score >= 50.0)
+        is_med = (max_score >= 0.20) if score_col == "risk_probability" else (max_score >= 20.0)
+
+        if is_high or threat_days >= 1:
             category = "High Risk"
             high_risk_cnt += 1
-        elif max_score >= 20.0:
+        elif is_med:
             category = "Medium Risk"
             med_risk_cnt += 1
         else:

@@ -6,6 +6,7 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 import shap
+import joblib
 
 
 # ============================================================
@@ -52,6 +53,17 @@ DATA_DIR = os.path.join(
     "insider-threat-data"
 )
 
+PROCESSED_DIR = os.path.join(
+    BACKEND_DIR,
+    "data",
+    "processed"
+)
+
+FEATURES_CACHE_PATH = os.path.join(
+    PROCESSED_DIR,
+    "user_day_features.joblib"
+)
+
 LOGON_PATH = os.path.join(
     DATA_DIR,
     "logon.csv"
@@ -87,25 +99,28 @@ explainer = shap.TreeExplainer(model)
 @lru_cache(maxsize=1)
 def get_user_day_dataset():
     """
-    Load raw activity CSV files and generate
-    the same user-day features used by the predictor.
-
-    The result is cached so the CSV files and feature
-    engineering are not repeated for every SHAP request.
+    Load pre-computed user-day features from processed cache
+    if available, otherwise generate and cache from raw CSVs.
     """
 
-    # --------------------------------------------------------
-    # Load raw datasets
-    # --------------------------------------------------------
+    os.makedirs(PROCESSED_DIR, exist_ok=True)
 
+    # --------------------------------------------------------
+    # 1. Fast path: Load from serialized cache (~0.3s)
+    # --------------------------------------------------------
+    if os.path.exists(FEATURES_CACHE_PATH):
+        try:
+            return joblib.load(FEATURES_CACHE_PATH)
+        except Exception:
+            pass
+
+    # --------------------------------------------------------
+    # 2. Slow fallback: Load raw datasets and recompute
+    # --------------------------------------------------------
     logon_df = pd.read_csv(LOGON_PATH)
     device_df = pd.read_csv(DEVICE_PATH)
     file_df = pd.read_csv(FILE_PATH)
     email_df = pd.read_csv(EMAIL_PATH)
-
-    # --------------------------------------------------------
-    # Combine all activity data
-    # --------------------------------------------------------
 
     events_df = load_activity_data(
         logon_df,
@@ -114,13 +129,14 @@ def get_user_day_dataset():
         email_df
     )
 
-    # --------------------------------------------------------
-    # Create user-day features
-    # --------------------------------------------------------
-
     user_day = create_user_day_features(
         events_df
     )
+
+    try:
+        joblib.dump(user_day, FEATURES_CACHE_PATH, compress=3)
+    except Exception:
+        pass
 
     return user_day
 
