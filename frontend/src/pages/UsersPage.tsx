@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { predictionApi } from '../api/predictionApi';
+import { getUnifiedUsers } from '../api/emailThreatApi';
 import type { UserSummary, PredictionResult } from '../types/prediction';
+import type { UnifiedUserRiskProfile } from '../types/emailThreat';
 import { UsersTable, type UserSortField } from '../components/users/UsersTable';
 import { UserDetailPage } from '../components/users/UserDetailPage';
 import { Pagination } from '../components/common/Pagination';
@@ -10,7 +12,7 @@ interface UsersPageProps {
 }
 
 export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
-  const [users, setUsers] = useState<(UserSummary & { last_activity?: string })[]>([]);
+  const [users, setUsers] = useState<(UserSummary & { last_activity?: string; external_email_risk_score?: number; unified_threatfusion_risk?: number })[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,11 +28,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
   const [pageSize, setPageSize] = useState<number>(25);
 
   // Drilldown Selected User
-  const [selectedUser, setSelectedUser] = useState<UserSummary | null>(null);
+  const [selectedUser, setSelectedUser] = useState<(UserSummary & { external_email_risk_score?: number; unified_threatfusion_risk?: number }) | null>(null);
   const [userDays, setUserDays] = useState<PredictionResult[]>([]);
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
 
-  // Check if browser URL has a user deep link e.g. #/users/AAE0190 or state
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash;
@@ -53,13 +54,12 @@ export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
     try {
       setLoading(true);
       setError(null);
-      // Fetch users and recent predictions to annotate last_activity
-      const [userData, predictionsData] = await Promise.all([
+      const [userData, predictionsData, unifiedRes] = await Promise.all([
         predictionApi.getUsers(200, 0),
         predictionApi.getPredictions(undefined, 500, 0).catch(() => ({ results: [] })),
+        getUnifiedUsers().catch(() => ({ users: [] as UnifiedUserRiskProfile[] })),
       ]);
 
-      // Map last_activity per user
       const userLastDate: Record<string, string> = {};
       predictionsData.results.forEach((r) => {
         if (!userLastDate[r.user] || r.date > userLastDate[r.user]) {
@@ -67,15 +67,24 @@ export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
         }
       });
 
-      const enriched = userData.results.map((u) => ({
-        ...u,
-        last_activity: userLastDate[u.user] || 'Recorded',
-      }));
+      const unifiedMap: Record<string, UnifiedUserRiskProfile> = {};
+      (unifiedRes.users || []).forEach((u) => {
+        unifiedMap[u.user] = u;
+      });
+
+      const enriched = userData.results.map((u) => {
+        const uni = unifiedMap[u.user];
+        return {
+          ...u,
+          last_activity: userLastDate[u.user] || 'Recorded',
+          external_email_risk_score: uni ? uni.external_email_risk_score : 0.0,
+          unified_threatfusion_risk: uni ? uni.unified_threatfusion_risk : (u.maximum_risk_score <= 1 ? u.maximum_risk_score * 100 : u.maximum_risk_score),
+        };
+      });
 
       setUsers(enriched);
       setTotalCount(userData.total_users);
 
-      // If URL already has deep link on initial load
       const hash = window.location.hash;
       if (hash.startsWith('#/users/')) {
         const userId = hash.replace('#/users/', '');
@@ -98,8 +107,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
     fetchUsers();
   }, []);
 
-  // Handle drilldown into /users/{user}
-  const handleSelectUser = async (user: UserSummary, updateUrl: boolean = true) => {
+  const handleSelectUser = async (user: UserSummary & { external_email_risk_score?: number; unified_threatfusion_risk?: number }, updateUrl: boolean = true) => {
     setSelectedUser(user);
     if (updateUrl) {
       window.location.hash = `#/users/${user.user}`;
@@ -160,7 +168,6 @@ export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
     return filteredAndSortedUsers.slice(start, start + pageSize);
   }, [filteredAndSortedUsers, currentPage, pageSize]);
 
-  // If a specific user is selected, render the User Details page
   if (selectedUser) {
     if (detailLoading) {
       return (
@@ -196,83 +203,54 @@ export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Aggregated behavioral anomaly scores, activity dates, and threat counts per employee
+            Unified Risk Fusion profiles combining Insider Behavior Risk and External Email Threat Risk
           </p>
         </div>
       </div>
 
-      {/* Filter / Search Bar */}
-      <div className="bg-[#0f172a]/80 border border-[#1e293b] rounded-xl p-4 shadow-sm flex flex-col sm:flex-row items-center gap-3">
-        <div className="w-full sm:w-72 relative">
+      {error && (
+        <div className="p-4 rounded-xl bg-red-950/20 border border-red-900/60 text-red-300 text-xs">
+          {error}
+        </div>
+      )}
+
+      {/* Filters Bar */}
+      <div className="p-4 rounded-xl bg-[#0d121f] border border-[#1e293b] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center space-x-3 flex-1">
           <input
             type="text"
-            placeholder="Search User ID (e.g. AAE0190)..."
+            placeholder="Search User ID..."
             value={searchUser}
             onChange={(e) => {
               setSearchUser(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full bg-[#0b0f19] border border-[#1e293b] rounded-lg pl-3 pr-8 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
+            className="px-3 py-1.5 bg-[#0b0f19] border border-[#1e293b] rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 w-64"
           />
-          {searchUser && (
-            <button
-              onClick={() => {
-                setSearchUser('');
-                setCurrentPage(1);
-              }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 text-xs"
-              title="Clear search"
-            >
-              ✕
-            </button>
-          )}
-        </div>
 
-        <div className="w-full sm:w-56">
           <select
             value={categoryFilter}
             onChange={(e) => {
               setCategoryFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full bg-[#0b0f19] border border-[#1e293b] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+            className="px-3 py-1.5 bg-[#0b0f19] border border-[#1e293b] rounded-lg text-xs text-slate-300 focus:outline-none focus:border-cyan-500"
           >
             <option value="ALL">All Risk Levels</option>
-            <option value="High Risk">High Risk Only</option>
-            <option value="Medium Risk">Medium Risk Only</option>
-            <option value="Low Risk">Low Risk Only</option>
+            <option value="High Risk">High Risk</option>
+            <option value="Medium Risk">Medium Risk</option>
+            <option value="Low Risk">Low Risk</option>
           </select>
-        </div>
-
-        {(searchUser || categoryFilter !== 'ALL') && (
-          <button
-            onClick={() => {
-              setSearchUser('');
-              setCategoryFilter('ALL');
-              setCurrentPage(1);
-            }}
-            className="px-3 py-1.5 bg-[#1e293b] hover:bg-[#334155] text-slate-300 rounded-lg text-xs font-medium transition-colors font-mono"
-          >
-            Clear Filters
-          </button>
-        )}
-
-        <div className="sm:ml-auto text-xs font-mono text-slate-400">
-          Showing {filteredAndSortedUsers.length} employee{filteredAndSortedUsers.length !== 1 ? 's' : ''}
         </div>
       </div>
 
-      {/* Content Area */}
+      {/* Users Table */}
       {loading ? (
-        <div className="h-96 rounded-xl bg-[#0f172a] border border-[#1e293b] flex items-center justify-center text-slate-500 animate-pulse">
-          Loading users...
-        </div>
-      ) : error ? (
-        <div className="p-4 rounded-xl bg-red-950/20 border border-red-900/60 text-red-300">
-          <p className="font-medium text-sm">{error}</p>
+        <div className="h-64 rounded-xl bg-[#0d121f] border border-[#1e293b] animate-pulse flex items-center justify-center text-slate-500 text-xs">
+          Loading user risk profiles...
         </div>
       ) : (
-        <div className="space-y-0">
+        <>
           <UsersTable
             users={paginatedUsers}
             onSelectUser={handleSelectUser}
@@ -280,17 +258,18 @@ export const UsersPage: React.FC<UsersPageProps> = ({ onInspectThreat }) => {
             sortDirection={sortDirection}
             onSort={handleSort}
           />
+
           <Pagination
             currentPage={currentPage}
             totalItems={filteredAndSortedUsers.length}
             pageSize={pageSize}
             onPageChange={setCurrentPage}
-            onPageSizeChange={(newSize) => {
-              setPageSize(newSize);
+            onPageSizeChange={(size) => {
+              setPageSize(size);
               setCurrentPage(1);
             }}
           />
-        </div>
+        </>
       )}
     </div>
   );

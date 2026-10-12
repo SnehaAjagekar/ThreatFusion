@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { predictionApi } from '../api/predictionApi';
+import { getEmailThreatSummary, getEmailThreatResults } from '../api/emailThreatApi';
+import { getSOARSummary } from '../api/soarApi';
 import type { SummaryResponse, UsersResponse, ThreatsResponse } from '../types/prediction';
+import type { EmailThreatSummary, EmailThreatResult } from '../types/emailThreat';
+import type { SOARSummary } from '../types/soar';
 import { StatCard } from '../components/dashboard/StatCard';
 import { RiskCharts } from '../components/dashboard/RiskCharts';
 import { RecentThreatsTable } from '../components/dashboard/RecentThreatsTable';
@@ -19,6 +23,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [summary, setSummary] = useState<SummaryResponse | null>(null);
   const [usersData, setUsersData] = useState<UsersResponse | null>(null);
   const [threatsData, setThreatsData] = useState<ThreatsResponse | null>(null);
+  const [emailSummary, setEmailSummary] = useState<EmailThreatSummary | null>(null);
+  const [recentEmailThreats, setRecentEmailThreats] = useState<EmailThreatResult[]>([]);
+  const [soarSummary, setSoarSummary] = useState<SOARSummary | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,15 +33,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     try {
       setLoading(true);
       setError(null);
-      const [sumRes, usrRes, thrRes] = await Promise.all([
+      const [sumRes, usrRes, thrRes, emailSumRes, emailThreatsRes, soarSumRes] = await Promise.all([
         predictionApi.getSummary(),
         predictionApi.getUsers(50, 0),
         predictionApi.getThreats(8, 0),
+        getEmailThreatSummary().catch(() => null),
+        getEmailThreatResults(undefined, undefined, 5, 0).catch(() => ({ results: [] })),
+        getSOARSummary().catch(() => null),
       ]);
       setSummary(sumRes);
       setUsersData(usrRes);
       setThreatsData(thrRes);
+      if (emailSumRes) setEmailSummary(emailSumRes);
+      if (emailThreatsRes) setRecentEmailThreats(emailThreatsRes.results);
+      if (soarSumRes) setSoarSummary(soarSumRes);
     } catch (err: any) {
+
       setError(
         err?.response?.data?.detail ||
           'Failed to connect to FastAPI backend at http://127.0.0.1:8000. Ensure the backend server is running.'
@@ -91,7 +105,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Summary Cards */}
+      {/* Top Summary Cards - Insider Threats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard
           title="Monitored Employees"
@@ -160,8 +174,83 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         />
       </div>
 
+      {/* External Email Threat KPIs Bar */}
+      {emailSummary && (
+        <div className="bg-[#0d121f] p-4 rounded-xl border border-[#1e293b]">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center space-x-2">
+              <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
+              <h3 className="text-xs font-semibold text-white uppercase tracking-wider">External Email Threat KPIs</h3>
+            </div>
+            <button
+              onClick={() => onNavigateTab('email-threats')}
+              className="text-[11px] font-medium text-cyan-400 hover:underline"
+            >
+              Open Email Threat Center &rarr;
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-slate-400 block text-[10px]">External Emails Analyzed</span>
+              <span className="text-base font-bold text-white">{emailSummary.external_emails_detected.toLocaleString()}</span>
+            </div>
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-amber-400 block text-[10px]">Suspicious External Emails</span>
+              <span className="text-base font-bold text-amber-300">{emailSummary.suspicious_activities}</span>
+            </div>
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-orange-400 block text-[10px]">High-Risk Email Activity</span>
+              <span className="text-base font-bold text-orange-300">{emailSummary.high_risk_activities}</span>
+            </div>
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-rose-400 block text-[10px]">Critical Email Activity</span>
+              <span className="text-base font-bold text-rose-300">{emailSummary.critical_activities}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SOAR Security Automation Bar */}
+      {soarSummary && (
+        <div className="bg-[#0d121f] p-4 rounded-xl border border-rose-900/50">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center space-x-2">
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+              <h3 className="text-xs font-semibold text-white uppercase tracking-wider">SOAR Security Automation & Response</h3>
+            </div>
+            <button
+              onClick={() => onNavigateTab('soar')}
+              className="text-[11px] font-medium text-rose-400 hover:underline"
+            >
+              Open SOAR Security Center &rarr;
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-rose-400 block text-[10px]">Critical SOAR Incidents</span>
+              <span className="text-base font-bold text-rose-300">{soarSummary.critical_incidents}</span>
+            </div>
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-orange-400 block text-[10px]">Suspended Users</span>
+              <span className="text-base font-bold text-orange-300">{soarSummary.suspended_users}</span>
+            </div>
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-amber-400 block text-[10px]">Quarantined Emails</span>
+              <span className="text-base font-bold text-amber-300">{soarSummary.quarantined_emails}</span>
+            </div>
+            <div className="bg-[#0b0f19] p-3 rounded-lg border border-[#1e293b]">
+              <span className="text-cyan-400 block text-[10px]">Blocked Senders</span>
+              <span className="text-base font-bold text-cyan-300">{soarSummary.blocked_senders}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Middle Charts */}
       <RiskCharts summary={summary} usersData={usersData} />
+
 
       {/* Recent Threats Table */}
       <RecentThreatsTable
@@ -176,6 +265,56 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         }}
         onSelectUser={onSelectUser}
       />
+
+      {/* Recent External Email Threats Card */}
+      {recentEmailThreats.length > 0 && (
+        <div className="bg-[#0d121f] rounded-xl border border-[#1e293b] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-white">Recent External Email Threats</h3>
+              <p className="text-xs text-slate-400">Flagged external email volume & recipient anomalies</p>
+            </div>
+            <button
+              onClick={() => onNavigateTab('email-threats')}
+              className="text-xs text-cyan-400 font-medium hover:underline"
+            >
+              View All Email Threats &rarr;
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#0b0f19] text-slate-400 uppercase text-[10px] tracking-wider border-b border-[#1e293b]">
+                <tr>
+                  <th className="px-3 py-2 font-semibold">User</th>
+                  <th className="px-3 py-2 font-semibold">Date</th>
+                  <th className="px-3 py-2 font-semibold">External Email Activity</th>
+                  <th className="px-3 py-2 font-semibold">Risk Score</th>
+                  <th className="px-3 py-2 font-semibold">Severity</th>
+                  <th className="px-3 py-2 font-semibold">Main Reason</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1e293b] text-slate-300">
+                {recentEmailThreats.map((item, idx) => (
+                  <tr key={idx} className="hover:bg-[#111726]/60">
+                    <td className="px-3 py-2 font-mono font-medium text-cyan-300">{item.user_id}</td>
+                    <td className="px-3 py-2 font-mono text-slate-400">{item.date_str}</td>
+                    <td className="px-3 py-2">{item.external_email_count} emails</td>
+                    <td className="px-3 py-2 font-mono font-bold text-rose-400">{item.risk_score} / 100</td>
+                    <td className="px-3 py-2">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-rose-500/10 text-rose-400 border border-rose-500/30">
+                        {item.severity}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-slate-300 font-medium">{item.main_reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+

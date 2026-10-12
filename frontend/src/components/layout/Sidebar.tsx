@@ -33,6 +33,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
       ),
     },
     {
+      id: 'email-threats',
+      label: 'Email Threats',
+      badge: 'NEW',
+      svgIcon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+        </svg>
+      ),
+    },
+    {
       id: 'users',
       label: 'User Risk',
       svgIcon: (
@@ -60,6 +70,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
       ),
     },
     {
+      id: 'soar',
+      label: 'SOAR Center',
+      badge: 'SOAR',
+      svgIcon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+        </svg>
+      ),
+    },
+    {
       id: 'ingestion',
       label: 'Data Ingestion',
       svgIcon: (
@@ -69,6 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
       ),
     },
   ];
+
 
   return (
     <aside className="w-64 h-screen bg-[#0d121f] border-r border-[#1e293b] flex flex-col shrink-0 select-none">
@@ -81,8 +102,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
             </svg>
           </div>
           <div>
-            <h1 className="text-base font-semibold tracking-wide text-white">InsiderGuard</h1>
-            <p className="text-[11px] font-medium text-cyan-400/80 tracking-wider uppercase">AI Threat Intelligence</p>
+            <h1 className="text-base font-semibold tracking-wide text-white">ThreatFusion</h1>
+            <p className="text-[11px] font-medium text-cyan-400/80 tracking-wider uppercase">Unified Threat Platform</p>
           </div>
         </div>
       </div>
@@ -110,6 +131,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
                 </span>
                 <span>{item.label}</span>
               </div>
+              {item.badge && (
+                <span className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-cyan-900/60 text-cyan-300 rounded border border-cyan-700/50">
+                  {item.badge}
+                </span>
+              )}
             </button>
           );
         })}
@@ -119,22 +145,30 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange }) => {
       <div className="p-4 border-t border-[#1e293b] bg-[#0b0f19]">
         <div className="flex items-center justify-between mb-1.5">
           <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-400">
-            Detection Engine
+            Dual Engine Status
           </span>
           <span className="flex items-center space-x-1 text-[10px] font-mono text-emerald-400">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
             <span>Active</span>
           </span>
         </div>
-        <div className="text-xs font-mono text-cyan-400 bg-[#111827] px-2.5 py-1.5 rounded border border-[#1e293b] flex items-center justify-between shadow-inner">
-          <span className="text-cyan-300">XGBoost Classifier</span>
-          <span className="text-slate-600">•</span>
-          <span className="text-cyan-300">TreeSHAP</span>
+        <div className="text-[11px] font-mono text-cyan-400 bg-[#111827] px-2 py-1.5 rounded border border-[#1e293b] space-y-1 shadow-inner">
+          <div className="flex items-center justify-between">
+            <span className="text-cyan-300">Insider: XGBoost</span>
+            <span className="text-slate-500">•</span>
+            <span className="text-cyan-400">SHAP</span>
+          </div>
+          <div className="flex items-center justify-between border-t border-[#1e293b]/60 pt-1">
+            <span className="text-blue-300">Email: CERT Model</span>
+            <span className="text-slate-500">•</span>
+            <span className="text-blue-400">Rules+ML</span>
+          </div>
         </div>
         <div className="mt-2 text-[10px] text-slate-500 font-mono text-center">
-          Behavioral Threat Monitoring
+          Unified Risk Fusion Engine
         </div>
       </div>
     </aside>
   );
 };
+
